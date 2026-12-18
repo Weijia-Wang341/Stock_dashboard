@@ -1,0 +1,10 @@
+{% extends 'base.html' %}
+{% block title %}Daily Report - Swing Dashboard{% endblock %}
+{% block content %}
+{% include '_daily_report_style.html' %}
+<div class="topbar"><h1>Daily Report</h1><div class="topbar-actions">
+  <a href="/daily-report/download">Download report</a>
+  <form method="post" action="/daily-report/refresh"><button class="btn" type="submit">Refresh report</button></form>
+</div></div>
+{% include '_daily_report_body.html' %}
+{% endblock %}

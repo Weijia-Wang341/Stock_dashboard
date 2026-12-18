@@ -1,0 +1,163 @@
+{% extends "base.html" %}
+{% block title %}Holdings — Swing Trade Dashboard{% endblock %}
+{% block content %}
+
+<div class="topbar">
+  <div>
+    <h1>Holdings Review</h1>
+    <p class="sub">Performance, fundamentals, Al Brooks price-action read, and your own notes for each holding. Manage the list on <a href="/watchlist">Watchlist Manager</a>.</p>
+  </div>
+</div>
+
+{% if not holdings %}
+<div class="card"><div class="empty-state">No holdings yet. Add some on the <a href="/watchlist">Watchlist Manager</a> page.</div></div>
+{% else %}
+
+<div class="card">
+  <h2>Performance</h2>
+  <p class="caption">Recommendation is a rule-based technical read on the position you already hold — not financial advice. See the Position Rating card below for the full reasoning on your selected holding.</p>
+  <div class="table-scroll">
+  <table>
+    <thead><tr><th>Symbol</th><th>Close</th><th>1D</th><th>5D</th><th>1M</th><th>3M</th><th>YTD</th><th>Trend</th><th>Recommendation</th></tr></thead>
+    <tbody>
+      {% for row in performance %}
+      <tr>
+        <td><a href="/holdings?symbol={{ row.symbol }}">{{ row.symbol }}</a></td>
+        <td>{{ row.close | price }}</td>
+        <td class="{{ 'text-green' if (row['1D'] or 0) >= 0 else 'text-red' }}">{{ row['1D'] | pct }}</td>
+        <td>{{ row['5D'] | pct }}</td>
+        <td>{{ row['1M'] | pct }}</td>
+        <td>{{ row['3M'] | pct }}</td>
+        <td>{{ row['YTD'] | pct }}</td>
+        <td class="{{ 'text-green' if row.trend == 'Uptrend' else 'text-red' if row.trend == 'Downtrend' else 'text-muted' }}">{{ row.trend }}</td>
+        <td>
+          {% set rec = row.recommendation %}
+          <span class="badge {{ 'badge-strong-buy' if rec == 'Strong Buy' else 'badge-buy' if 'Buy' in rec else 'badge-hold' if rec == 'Hold' else 'badge-sell' if rec == 'Sell / Trim' else 'badge-strong-sell' if rec == 'Strong Sell' else 'badge-short' if 'Short' in rec else 'badge-avoid' }}">{{ rec }}</span>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</div>
+
+<div class="card">
+  <h2>Selected holding fundamental snapshot</h2>
+  <div class="table-scroll">
+  <table>
+    <thead><tr><th>Symbol</th><th>Setup</th><th>Score</th><th>Sector</th><th>Market Cap</th><th>P/E</th><th>Beta</th><th>Earnings</th></tr></thead>
+    <tbody>
+      {% for row in fundamentals %}
+      <tr>
+        <td>{{ row.symbol }}</td>
+        <td><span class="badge {{ 'badge-a' if row.setup == 'A-watch' else 'badge-b' if row.setup == 'B-watch' else 'badge-developing' if row.setup == 'Developing' else 'badge-avoid' }}">{{ row.setup }}</span></td>
+        <td>{{ row.score }}</td>
+        <td>{{ row.sector }}</td>
+        <td>{{ row.market_cap | currency }}</td>
+        <td>{{ row.trailing_pe | num(1) }}</td>
+        <td>{{ row.beta | num(2) }}</td>
+        <td>{{ row.earnings_date }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</div>
+
+<div class="card">
+  <h2>Review a holding</h2>
+  <div class="chip-list">
+    {% for h in holdings %}
+    <a class="chip" href="/holdings?symbol={{ h }}" style="{% if h == selected %}background: var(--accent-soft); color: var(--accent);{% endif %}">{{ h }}</a>
+    {% endfor %}
+  </div>
+</div>
+
+{% if selected %}
+{% if tags %}<div class="chip-list" style="margin-bottom:10px;">{% for t in tags %}<span class="pill">{{ t }}</span>{% endfor %}</div>{% endif %}
+<div class="card-grid">
+  <div class="metric"><div class="label">Setup</div><div class="value">{{ setup }}</div><div class="delta text-muted">Score {{ score }}</div></div>
+  <div class="metric"><div class="label">1M Return</div><div class="value">{{ snap.return_20d | pct }}</div></div>
+  <div class="metric"><div class="label">YTD</div><div class="value">{{ snap.return_ytd | pct }}</div></div>
+  <div class="metric"><div class="label">Earnings</div><div class="value">{{ fund.earnings_date or 'n/a' }}</div></div>
+</div>
+
+<div class="card">
+  <h3>Position rating — {{ selected }}</h3>
+  <p class="caption">{{ position_rating.disclaimer }}</p>
+  <div class="card-grid">
+    <div class="metric" style="grid-column: span 1;">
+      <div class="label">Recommendation</div>
+      <div class="value">
+        {% set rec = position_rating.rating %}
+        <span class="badge {{ 'badge-strong-buy' if rec == 'Strong Buy' else 'badge-buy' if 'Buy' in rec else 'badge-hold' if rec == 'Hold' else 'badge-sell' if rec == 'Sell / Trim' else 'badge-strong-sell' if rec == 'Strong Sell' else 'badge-short' if 'Short' in rec else 'badge-avoid' }}" style="font-size:14px; padding:6px 12px;">{{ rec }}</span>
+      </div>
+      <div class="delta text-muted">score {{ position_rating.score }}</div>
+    </div>
+  </div>
+  <p style="font-size:14px; line-height:1.5;">{{ position_rating.summary }}</p>
+  <p class="text-muted" style="font-size:12px; margin-top:-4px;">Full breakdown:</p>
+  <ul class="reason-list">{% for r in position_rating.reasons %}<li>{{ r }}</li>{% endfor %}</ul>
+  {% if position_rating.short_candidate %}
+  <p class="text-red" style="font-size:12.5px;">⚠ This is flagged as a short candidate based purely on a technical breakdown. Shorting carries unlimited theoretical loss, borrow costs, and margin requirements — this is not a suggestion to open a short position, just a label for what the technicals show.</p>
+  {% endif %}
+</div>
+
+<div class="card">
+  <h3>Strategy ideas at this price</h3>
+  <p class="caption">Educational framing based on your technical/fundamental read, not a recommendation to place any specific trade. Options strategies carry additional risks (time decay, assignment, liquidity) beyond owning shares — confirm your own sizing, expiration, and risk plan first.</p>
+  <div class="card-grid">
+    {% for s in strategies %}
+    <div class="metric" style="{% if s.applies %}border-color: var(--accent);{% endif %}">
+      <div class="label">{{ '✓ fits now' if s.applies else 'not a fit right now' }}</div>
+      <div class="value" style="font-size:15px;">{{ s.name }}</div>
+      <ul class="reason-list" style="margin-top:6px;">{% for r in s.rationale %}<li class="text-muted" style="font-size:12px;">{{ r }}</li>{% endfor %}</ul>
+    </div>
+    {% endfor %}
+  </div>
+</div>
+
+<div class="two-col">
+  <div class="card">
+    <h3>Technical / Price Action — {{ selected }}</h3>
+    <ul class="reason-list">{% for r in reasons %}<li>{{ r }}</li>{% endfor %}</ul>
+    <h4>Al Brooks-inspired reads</h4>
+    <ul class="reason-list">{% for n in snap.price_action.brooks_notes %}<li>{{ n }}</li>{% endfor %}</ul>
+  </div>
+  <div class="card">
+    <h3>Recent news — {{ selected }}</h3>
+    {% if news %}
+      {% for item in news %}
+      <div class="news-item"><a href="{{ item.url }}" target="_blank" rel="noopener">{{ item.title }}</a><div class="news-meta">{{ item.publisher }} · {{ item.published_utc }}</div></div>
+      {% endfor %}
+    {% else %}<p class="text-muted">Set POLYGON_API_KEY to load recent headlines.</p>{% endif %}
+  </div>
+</div>
+
+<div class="card">
+  <h3>Notes — earnings, news, thesis ({{ selected }})</h3>
+  <p class="caption">Paste earnings-call notes, news excerpts, or your own thesis. Persisted per symbol and reused on the Playbook page.</p>
+  <form action="/api/notes/{{ selected }}" method="post" data-ajax data-success-message="Notes saved" data-reload="false">
+    <div class="form-row"><label style="width:100%;">Thesis / longer-term read<textarea name="thesis" rows="3">{{ notes.thesis }}</textarea></label></div>
+    <div class="form-row"><label style="width:100%;">Earnings notes<textarea name="earnings_notes" rows="3">{{ notes.earnings_notes }}</textarea></label></div>
+    <div class="form-row"><label style="width:100%;">News notes<textarea name="news_notes" rows="3">{{ notes.news_notes }}</textarea></label></div>
+    <button class="btn btn-primary" type="submit">Save notes</button>
+    {% if notes.updated_at %}<span class="text-muted" style="margin-left:10px;">last saved {{ notes.updated_at }}</span>{% endif %}
+  </form>
+</div>
+
+<div class="card">
+  <h3>Analysis summary</h3>
+  <p class="caption">{{ analysis.disclaimer }}</p>
+  <p><strong>Technical read:</strong></p>
+  <ul class="reason-list">{% for r in analysis.technical_read %}<li>{{ r }}</li>{% endfor %}</ul>
+  <p><strong>Fundamental read:</strong></p>
+  <ul class="reason-list">{% for r in analysis.fundamental_read %}<li>{{ r }}</li>{% endfor %}</ul>
+  <p><strong>News &amp; notes read:</strong></p>
+  <ul class="reason-list">{% for r in analysis.notes_read %}<li>{{ r }}</li>{% endfor %}</ul>
+  <p><strong>Net takeaway:</strong> {{ analysis.net_takeaway }}</p>
+</div>
+{% endif %}
+{% endif %}
+
+{% endblock %}

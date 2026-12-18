@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>{% block title %}Swing Trade Dashboard{% endblock %}</title>
+  <link rel="stylesheet" href="/static/css/style.css" />
+  <script src="https://cdn.plot.ly/plotly-2.32.0.min.js"></script>
+</head>
+<body>
+  <div class="layout">
+    <aside class="sidebar">
+      <p class="brand">📈 Swing Dashboard</p>
+      <p class="brand-sub">Decision support only — not financial advice.</p>
+
+      <a class="nav-link {% if active == 'candidates' %}active{% endif %}" href="/">🎯 Candidates</a>
+      <a class="nav-link {% if active == 'market-pulse' %}active{% endif %}" href="/market-pulse">🌐 Market Pulse</a>
+      <a class="nav-link {% if active == 'daily-report' %}active{% endif %}" href="/daily-report">Daily Report</a>
+      <a class="nav-link {% if active == 'markets' %}active{% endif %}" href="/markets">₿ Markets</a>
+      <a class="nav-link {% if active == 'holdings' %}active{% endif %}" href="/holdings">💼 Holdings</a>
+      <a class="nav-link {% if active == 'deep-dive' %}active{% endif %}" href="/deep-dive/{{ watchlist_default_symbol|default('AAPL') }}">🔍 Deep Dive</a>
+      <a class="nav-link {% if active == 'watchlist' %}active{% endif %}" href="/watchlist">🗂️ Watchlist Manager</a>
+      <a class="nav-link {% if active == 'playbook' %}active{% endif %}" href="/playbook">📝 Playbook &amp; Notes</a>
+      <a class="nav-link {% if active == 'scan-history' %}active{% endif %}" href="/scan-history">🗃️ Scan History</a>
+      <a class="nav-link {% if active == 'paper-trading' %}active{% endif %}" href="/paper-trading">🧪 Paper Trading</a>
+
+      <div class="nav-search">
+        <form action="/deep-dive/AAPL" method="get" onsubmit="event.preventDefault(); if(this.symbol.value.trim()) location.href='/deep-dive/' + this.symbol.value.trim().toUpperCase();">
+          <input type="text" name="symbol" placeholder="Jump to symbol…" style="width: 100%;" />
+        </form>
+      </div>
+    </aside>
+
+    <main class="main">
+      {% block content %}{% endblock %}
+    </main>
+  </div>
+
+  <script src="/static/js/charts.js"></script>
+  <script src="/static/js/app.js"></script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

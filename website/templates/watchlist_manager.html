@@ -1,0 +1,86 @@
+{% extends "base.html" %}
+{% block title %}Watchlist Manager — Swing Trade Dashboard{% endblock %}
+{% block content %}
+
+<div class="topbar">
+  <div>
+    <h1>Watchlist Manager</h1>
+    <p class="sub">Add or remove tickers without touching a CSV file. New tickers are validated against live price data before being saved. Tag each symbol with a sector/theme (software, cloud, semiconductor, hardware, manufacturing…) — type any tag you want, it's saved for reuse.</p>
+  </div>
+</div>
+
+<datalist id="tag-suggestions">
+  {% for t in all_tags %}<option value="{{ t }}"></option>{% endfor %}
+</datalist>
+
+<div class="two-col">
+  <div class="card">
+    <h2>Watchlist ({{ watchlist|length }})</h2>
+    <form action="/api/watchlist/add" method="post" data-ajax data-success-message="Added to watchlist">
+      <div class="form-row">
+        <input type="text" name="symbol" placeholder="Ticker, e.g. AAPL" required style="text-transform:uppercase;" />
+        <input type="text" name="notes" placeholder="Notes (optional)" />
+        <input type="text" name="tags" placeholder="Tags, comma-separated (e.g. Software, Cloud)" list="tag-suggestions" style="min-width:220px;" />
+        <button class="btn btn-primary" type="submit">Add</button>
+      </div>
+    </form>
+    <div class="table-scroll">
+    <table>
+      <tbody>
+        {% for item in watchlist %}
+        <tr>
+          <td><a href="/deep-dive/{{ item.symbol }}"><strong>{{ item.symbol }}</strong></a>{% if item.notes %}<br /><span class="text-muted">{{ item.notes }}</span>{% endif %}</td>
+          <td style="min-width:280px;">
+            <form action="/api/watchlist/tags" method="post" data-ajax data-success-message="Tags saved" data-reload="false" class="form-row" style="margin:0;">
+              <input type="hidden" name="symbol" value="{{ item.symbol }}" />
+              <input type="text" name="tags" value="{{ item.tags | join(', ') }}" list="tag-suggestions" placeholder="Tags…" style="flex:1; min-width:160px;" />
+              <button class="btn btn-sm" type="submit">Save</button>
+            </form>
+          </td>
+          <td><button class="btn btn-sm btn-danger" data-ajax-remove data-action="/api/watchlist/remove" data-symbol="{{ item.symbol }}" title="Remove">Remove</button></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Holdings ({{ holdings|length }})</h2>
+    <p class="caption">Symbols you currently own — drives the Holdings page.</p>
+    <form action="/api/holdings/add" method="post" data-ajax data-success-message="Added to holdings">
+      <div class="form-row">
+        <input type="text" name="symbol" placeholder="Ticker, e.g. MSFT" required style="text-transform:uppercase;" />
+        <input type="text" name="notes" placeholder="Notes (optional)" />
+        <input type="text" name="tags" placeholder="Tags, comma-separated" list="tag-suggestions" style="min-width:220px;" />
+        <button class="btn btn-primary" type="submit">Add</button>
+      </div>
+    </form>
+    <div class="table-scroll">
+    <table>
+      <tbody>
+        {% for item in holdings %}
+        <tr>
+          <td><a href="/holdings?symbol={{ item.symbol }}"><strong>{{ item.symbol }}</strong></a>{% if item.notes %}<br /><span class="text-muted">{{ item.notes }}</span>{% endif %}</td>
+          <td style="min-width:280px;">
+            <form action="/api/holdings/tags" method="post" data-ajax data-success-message="Tags saved" data-reload="false" class="form-row" style="margin:0;">
+              <input type="hidden" name="symbol" value="{{ item.symbol }}" />
+              <input type="text" name="tags" value="{{ item.tags | join(', ') }}" list="tag-suggestions" placeholder="Tags…" style="flex:1; min-width:160px;" />
+              <button class="btn btn-sm" type="submit">Save</button>
+            </form>
+          </td>
+          <td><button class="btn btn-sm btn-danger" data-ajax-remove data-action="/api/holdings/remove" data-symbol="{{ item.symbol }}" title="Remove">Remove</button></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    </div>
+  </div>
+</div>
+
+<div class="card">
+  <h3>Suggested tags</h3>
+  <div class="chip-list">{% for t in suggested_tags %}<span class="pill">{{ t }}</span>{% endfor %}</div>
+</div>
+
+{% endblock %}

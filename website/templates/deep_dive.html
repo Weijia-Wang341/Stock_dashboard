@@ -1,0 +1,133 @@
+{% extends "base.html" %}
+{% block title %}{{ symbol }} Deep Dive — Swing Trade Dashboard{% endblock %}
+{% block content %}
+
+<div class="topbar">
+  <div>
+    <h1>{{ symbol }} — Technical + FA Deep Dive</h1>
+    <p class="sub">Full read for a single symbol: chart, indicators, Al Brooks price action, fundamentals, news.</p>
+    {% if tags %}<div class="chip-list" style="margin-top:6px;">{% for t in tags %}<span class="pill">{{ t }}</span>{% endfor %}</div>{% endif %}
+  </div>
+  <div class="topbar-actions">
+    <select onchange="if(this.value) location.href='/deep-dive/' + this.value;">
+      <option value="">Jump to…</option>
+      {% for s in watchlist %}<option value="{{ s }}" {% if s == symbol %}selected{% endif %}>{{ s }}</option>{% endfor %}
+    </select>
+  </div>
+</div>
+
+{% if not snap %}
+<div class="card"><div class="empty-state">No price data found for "{{ symbol }}". Check the ticker and try again.</div></div>
+{% else %}
+
+<div class="card-grid">
+  <div class="metric"><div class="label">Setup</div><div class="value">{{ setup }}</div><div class="delta text-muted">Score {{ score }}</div></div>
+  <div class="metric"><div class="label">Close</div><div class="value">{{ snap.close | price }}</div><div class="delta {{ 'up' if (snap.change_pct or 0) >= 0 else 'down' }}">{{ snap.change_pct | pct }}</div></div>
+  <div class="metric"><div class="label">ATR %</div><div class="value">{{ snap.atr_pct | pct }}</div><div class="delta text-muted">volatility</div></div>
+  <div class="metric"><div class="label">Rel Volume</div><div class="value">{{ snap.relative_volume | num(2) }}</div><div class="delta text-muted">vs 20D avg</div></div>
+</div>
+
+<div class="card">
+  <h2>Price chart</h2>
+  <div id="candles" class="chart-wrap"></div>
+</div>
+
+<div class="two-col">
+  <div class="card">
+    <h3>Momentum &amp; volatility</h3>
+    <table>
+      <tbody>
+        <tr><td>RSI (14)</td><td>{{ snap.rsi14 | num(1) }}</td></tr>
+        <tr><td>MACD histogram</td><td>{{ snap.macd_hist | num(3) }}</td></tr>
+        <tr><td>Stochastic %K / %D</td><td>{{ snap.stoch_k | num(1) }} / {{ snap.stoch_d | num(1) }}</td></tr>
+        <tr><td>ADX (+DI / -DI)</td><td>{{ snap.adx | num(1) }} ({{ snap.plus_di | num(1) }} / {{ snap.minus_di | num(1) }})</td></tr>
+        <tr><td>Bollinger %B / bandwidth</td><td>{{ snap.bb_pct_b | num(2) }} / {{ snap.bb_bandwidth | num(3) }}</td></tr>
+        <tr><td>OBV trend</td><td>{{ snap.obv_trend }}</td></tr>
+        <tr><td>Relative strength vs SPY (1M trend)</td><td>{{ snap.relative_strength_trend_pct | pct }}</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="card">
+    <h3>Levels</h3>
+    <table>
+      <tbody>
+        <tr><td>20D high / low</td><td>{{ snap.high_20 | price }} / {{ snap.low_20 | price }}</td></tr>
+        <tr><td>50D high</td><td>{{ snap.high_50 | price }}</td></tr>
+        {% if snap.pivots %}
+        <tr><td>Pivot (R1 / R2)</td><td>{{ snap.pivots.pivot | num(2) }} ({{ snap.pivots.r1 | num(2) }} / {{ snap.pivots.r2 | num(2) }})</td></tr>
+        <tr><td>Support (S1 / S2)</td><td>{{ snap.pivots.s1 | num(2) }} / {{ snap.pivots.s2 | num(2) }}</td></tr>
+        {% endif %}
+        {% if snap.fibonacci %}
+        <tr><td>Fib 38.2% / 50% / 61.8%</td><td>{{ snap.fibonacci.fib_382 | num(2) }} / {{ snap.fibonacci.fib_500 | num(2) }} / {{ snap.fibonacci.fib_618 | num(2) }}</td></tr>
+        {% endif %}
+        {% if snap.gap and snap.gap.present %}
+        <tr><td>Gap</td><td>{{ snap.gap.direction }} {{ snap.gap.gap_pct | num(2) }}% ({{ 'filled' if snap.gap.filled else 'open' }})</td></tr>
+        {% endif %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="two-col">
+  <div class="card">
+    <h3>Technical read</h3>
+    <ul class="reason-list">{% for r in reasons %}<li>{{ r }}</li>{% endfor %}</ul>
+    <h4>Al Brooks-inspired price-action notes</h4>
+    <ul class="reason-list">{% for n in snap.price_action.brooks_notes %}<li>{{ n }}</li>{% endfor %}</ul>
+    {% if snap.price_action.measured_move_target %}
+    <p class="text-muted">Measured-move projection: {{ snap.price_action.measured_move_target | num(2) }}</p>
+    {% endif %}
+  </div>
+  <div class="card">
+    <h3>Fundamentals</h3>
+    <table>
+      <tbody>
+        <tr><td>Sector / industry</td><td>{{ fund.sector }} / {{ fund.industry }}</td></tr>
+        <tr><td>Market cap</td><td>{{ fund.market_cap | currency }}</td></tr>
+        <tr><td>Trailing P/E</td><td>{{ fund.pe | num(1) }}</td></tr>
+        <tr><td>Beta</td><td>{{ fund.beta | num(2) }}</td></tr>
+        <tr><td>Earnings date</td><td>{{ fund.earnings_date or 'n/a' }}</td></tr>
+        <tr><td>52W range</td><td>{{ fund.fifty_two_week_low | price }} – {{ fund.fifty_two_week_high | price }}</td></tr>
+      </tbody>
+    </table>
+    <h4 style="margin-top:14px;">News</h4>
+    {% if news %}
+      {% for item in news %}
+      <div class="news-item"><a href="{{ item.url }}" target="_blank" rel="noopener">{{ item.title }}</a><div class="news-meta">{{ item.publisher }} · {{ item.published_utc }}</div></div>
+      {% endfor %}
+    {% else %}<p class="text-muted">Set POLYGON_API_KEY to load recent headlines.</p>{% endif %}
+  </div>
+</div>
+
+<div class="card">
+  <h3>Strategy ideas at this price</h3>
+  <p class="caption">{{ "Educational framing based on your technical/fundamental read, not a recommendation to place any specific trade. Options strategies carry additional risks (time decay, assignment, liquidity) beyond owning shares — confirm your own sizing, expiration, and risk plan first." }}</p>
+  <div class="card-grid">
+    {% for s in strategies %}
+    <div class="metric" style="{% if s.applies %}border-color: var(--accent);{% endif %}">
+      <div class="label">{{ '✓ fits now' if s.applies else 'not a fit right now' }}</div>
+      <div class="value" style="font-size:15px;">{{ s.name }}</div>
+      <ul class="reason-list" style="margin-top:6px;">{% for r in s.rationale %}<li class="text-muted" style="font-size:12px;">{{ r }}</li>{% endfor %}</ul>
+    </div>
+    {% endfor %}
+  </div>
+</div>
+
+<div class="card">
+  <h3>Your notes / earnings read</h3>
+  <form action="/api/notes/{{ symbol }}" method="post" data-ajax data-success-message="Notes saved" data-reload="false">
+    <div class="form-row"><label style="width:100%;">Thesis<textarea name="thesis" rows="3">{{ notes.thesis }}</textarea></label></div>
+    <div class="form-row"><label style="width:100%;">Earnings notes<textarea name="earnings_notes" rows="3">{{ notes.earnings_notes }}</textarea></label></div>
+    <div class="form-row"><label style="width:100%;">News notes<textarea name="news_notes" rows="3">{{ notes.news_notes }}</textarea></label></div>
+    <button class="btn btn-primary" type="submit">Save notes</button>
+  </form>
+</div>
+
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+  renderCandlestick("candles", {{ chart_data | tojson }});
+</script>
+{% endblock %}

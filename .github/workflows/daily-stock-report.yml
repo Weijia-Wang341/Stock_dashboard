@@ -1,0 +1,66 @@
+name: Daily stock report
+
+on:
+  schedule:
+    - cron: '0 8 * * *'
+      timezone: America/New_York
+  workflow_dispatch:
+    inputs:
+      send_email:
+        description: Send email (leave off to preview artifacts only)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: daily-stock-report
+  cancel-in-progress: false
+
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: website
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: |
+            website/requirements.txt
+            website/requirements_report.txt
+      - name: Install report dependencies
+        run: |
+          python -m pip install -r requirements_report.txt
+          python -m playwright install --with-deps chromium
+      - name: Build report and optionally email
+        env:
+          SEND_REPORT: ${{ github.event_name == 'schedule' || inputs.send_email }}
+          SMTP_HOST: ${{ vars.SMTP_HOST || 'smtp.qq.com' }}
+          SMTP_PORT: ${{ vars.SMTP_PORT || '465' }}
+          SMTP_USERNAME: ${{ secrets.SMTP_USERNAME }}
+          SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+          SMTP_FROM: ${{ secrets.SMTP_FROM }}
+          REPORT_TO: ${{ secrets.REPORT_TO }}
+          POLYGON_API_KEY: ${{ secrets.POLYGON_API_KEY }}
+        run: |
+          if [ "$SEND_REPORT" = "true" ]; then
+            python -m app.daily_report --screenshot --send --output-dir reports/current
+          else
+            python -m app.daily_report --screenshot --output-dir reports/current
+          fi
+      - name: Keep report and scan snapshot
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: daily-stock-report-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            website/reports/current/
+            website/data/scan_history/daily_*.json
+          retention-days: 14
+          if-no-files-found: warn

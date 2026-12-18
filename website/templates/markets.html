@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block title %}Markets — Swing Trade Dashboard{% endblock %}
+{% block content %}
+
+<div class="topbar">
+  <div>
+    <h1>Markets</h1>
+    <p class="sub">Daily charts for BTC, the S&amp;P 500, and Nasdaq 100 (QQQ), side by side for a quick daily check.</p>
+  </div>
+</div>
+
+<div class="three-col">
+  {% for panel in panels %}
+  <div class="card">
+    {% if not panel.snap %}
+    <h2>{{ panel.symbol }}</h2>
+    <div class="empty-state">No price data available for {{ panel.symbol }}.</div>
+    {% else %}
+    <div class="form-row" style="justify-content:space-between; align-items:flex-start;">
+      <div>
+        <h2 style="margin-bottom:2px;">{{ panel.symbol }}</h2>
+        <span class="text-muted" style="font-size:12px;">{{ panel.snap.ticker }}</span>
+      </div>
+      <div style="text-align:right;">
+        <div style="font-size:20px; font-weight:700;">{{ panel.snap.close | price }}</div>
+        <div class="{{ 'text-green' if (panel.snap.change_pct or 0) >= 0 else 'text-red' }}">{{ panel.snap.change_pct | pct }}</div>
+      </div>
+    </div>
+
+    <div class="card-grid" style="grid-template-columns: repeat(3, 1fr); margin-top:12px;">
+      <div class="metric">
+        <div class="label">5D</div>
+        <div class="value" style="font-size:15px;">{{ panel.snap.return_5d | pct }}</div>
+      </div>
+      <div class="metric">
+        <div class="label">1M</div>
+        <div class="value" style="font-size:15px;">{{ panel.snap.return_20d | pct }}</div>
+      </div>
+      <div class="metric">
+        <div class="label">YTD</div>
+        <div class="value" style="font-size:15px;">{{ panel.snap.return_ytd | pct }}</div>
+      </div>
+    </div>
+
+    <div id="chart-{{ panel.symbol }}" class="chart-wrap" style="min-height:320px;"></div>
+    {% endif %}
+  </div>
+  {% endfor %}
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+  {% for panel in panels %}
+  {% if panel.chart_data %}
+  renderCandlestick("chart-{{ panel.symbol }}", {{ panel.chart_data | tojson }});
+  {% endif %}
+  {% endfor %}
+</script>
+{% endblock %}

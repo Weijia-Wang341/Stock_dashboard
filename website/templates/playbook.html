@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}Playbook & Notes — Swing Trade Dashboard{% endblock %}
+{% block content %}
+
+<div class="topbar">
+  <div>
+    <h1>Playbook &amp; Notes</h1>
+    <p class="sub">Your own trading journal — personal experience, observations, and rules that don't belong in code. For programmatic rules, edit <code>app/personal_analysis.py</code>.</p>
+  </div>
+</div>
+
+<div class="card">
+  <h2>New entry</h2>
+  <form action="/api/playbook/add" method="post" data-ajax data-success-message="Entry saved">
+    <div class="form-row">
+      <select name="symbol" style="min-width:140px;">
+        <option value="">General / market-wide</option>
+        {% for s in watchlist %}<option value="{{ s }}">{{ s }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="form-row" style="width:100%;">
+      <textarea name="text" rows="4" style="width:100%;" placeholder="What are you noticing? A pattern that worked, a mistake to avoid, a rule you want to remember next time…" required></textarea>
+    </div>
+    <button class="btn btn-primary" type="submit">Add to journal</button>
+  </form>
+</div>
+
+<div class="card">
+  <h2>Journal ({{ entries|length }})</h2>
+  {% if not entries %}
+  <div class="empty-state">No journal entries yet. Add your first one above.</div>
+  {% else %}
+  {% for entry in entries %}
+  <div class="journal-entry">
+    <div class="journal-date">{{ entry.date }} {% if entry.symbol %}· <a href="/deep-dive/{{ entry.symbol }}">{{ entry.symbol }}</a>{% endif %}</div>
+    <div>{{ entry.text }}</div>
+  </div>
+  {% endfor %}
+  {% endif %}
+</div>
+
+{% endblock %}

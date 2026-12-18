@@ -1,0 +1,158 @@
+{% extends "base.html" %}
+{% block title %}Candidates — Swing Trade Dashboard{% endblock %}
+{% block content %}
+
+<div class="topbar">
+  <div>
+    <h1>Long Swing Candidates</h1>
+    <p class="sub">Decision-support scan of your watchlist. It does not place trades or give financial advice. Last updated {{ last_refresh }}.</p>
+  </div>
+  <div class="topbar-actions">
+    <input type="search" id="symbol-filter" placeholder="Filter symbol…" />
+    <select id="tag-filter">
+      <option value="">All tags</option>
+      {% for t in all_row_tags %}<option value="{{ t }}">{{ t }}</option>{% endfor %}
+    </select>
+    <button class="btn" id="refresh-btn">↻ Refresh data</button>
+    <button class="btn btn-primary" id="save-scan-btn">💾 Save current scan</button>
+  </div>
+</div>
+
+<div class="card-grid">
+  {% if market_context.get('^GSPC') %}
+  <div class="metric">
+    <div class="label">S&amp;P 500</div>
+    <div class="value">{{ '%.2f'|format(market_context['^GSPC'].close) }}</div>
+    <div class="delta {{ 'up' if market_context['^GSPC'].change_pct >= 0 else 'down' }}">{{ market_context['^GSPC'].change_pct | pct }}</div>
+  </div>
+  {% endif %}
+  {% if market_context.get('ES=F') %}
+  <div class="metric">
+    <div class="label">ES Mini</div>
+    <div class="value">{{ '%.2f'|format(market_context['ES=F'].close) }}</div>
+    <div class="delta {{ 'up' if market_context['ES=F'].change_pct >= 0 else 'down' }}">{{ market_context['ES=F'].change_pct | pct }}</div>
+  </div>
+  {% endif %}
+  {% if market_context.get('BTC-USD') %}
+  <div class="metric">
+    <div class="label">BTC</div>
+    <div class="value">{{ '%.0f'|format(market_context['BTC-USD'].close) }}</div>
+    <div class="delta {{ 'up' if market_context['BTC-USD'].change_pct >= 0 else 'down' }}">{{ market_context['BTC-USD'].change_pct | pct }}</div>
+  </div>
+  {% endif %}
+  <div class="metric">
+    <div class="label">Watchlist size</div>
+    <div class="value">{{ watchlist_count }}</div>
+    <div class="delta text-muted">symbols scanned</div>
+  </div>
+</div>
+
+<div class="form-row">
+  <label><input type="checkbox" onchange="location.search = updateParam('include_fundamentals', this.checked)" {% if include_fundamentals %}checked{% endif %}> Load fundamentals in scan</label>
+  <label><input type="checkbox" onchange="location.search = updateParam('include_news', this.checked)" {% if include_news %}checked{% endif %}> Load news in scan</label>
+</div>
+
+<div class="card">
+  {% if not scan_rows %}
+  <div class="empty-state">No symbols loaded. Add tickers from the <a href="/watchlist">Watchlist Manager</a>.</div>
+  {% else %}
+  <div class="table-scroll">
+  <table id="candidates-table" data-sortable>
+    <thead>
+      <tr>
+        <th data-key="symbol">Symbol</th>
+        <th data-key="setup">Setup</th>
+        <th data-key="score">Score</th>
+        <th data-key="close">Close</th>
+        <th data-key="change_pct">Chg %</th>
+        <th data-key="relative_volume">Rel Vol</th>
+        <th data-key="rsi14">RSI</th>
+        <th data-key="stoch_k">Stoch %K</th>
+        <th data-key="adx">ADX</th>
+        <th data-key="return_20d">1M Ret</th>
+        <th data-key="distance_to_20d_high">Dist 20D High</th>
+        <th data-key="pullback_to_ema20_pct">EMA20 Pullback</th>
+        <th>Tags</th>
+        <th>Strategy fit</th>
+        <th>Why it matters</th>
+        <th>News</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for row in scan_rows %}
+      <tr data-symbol="{{ row.symbol }}" data-tags="{{ row.tags | join(',') }}">
+        <td data-key="symbol" data-value="{{ row.symbol }}"><a href="/deep-dive/{{ row.symbol }}">{{ row.symbol }}</a></td>
+        <td data-key="setup" data-value="{{ row.setup }}">
+          <span class="badge {{ 'badge-a' if row.setup == 'A-watch' else 'badge-b' if row.setup == 'B-watch' else 'badge-developing' if row.setup == 'Developing' else 'badge-avoid' }}">{{ row.setup }}</span>
+        </td>
+        <td data-key="score" data-value="{{ row.score }}">{{ row.score }}</td>
+        <td data-key="close" data-value="{{ row.close }}">{{ row.close | price }}</td>
+        <td data-key="change_pct" data-value="{{ row.change_pct }}" class="{{ 'text-green' if (row.change_pct or 0) >= 0 else 'text-red' }}">{{ row.change_pct | pct }}</td>
+        <td data-key="relative_volume" data-value="{{ row.relative_volume }}">{{ row.relative_volume | num(2) }}</td>
+        <td data-key="rsi14" data-value="{{ row.rsi14 }}">{{ row.rsi14 | num(1) }}</td>
+        <td data-key="stoch_k" data-value="{{ row.stoch_k }}">{{ row.stoch_k | num(1) }}</td>
+        <td data-key="adx" data-value="{{ row.adx }}">{{ row.adx | num(1) }}</td>
+        <td data-key="return_20d" data-value="{{ row.return_20d }}">{{ row.return_20d | pct }}</td>
+        <td data-key="distance_to_20d_high" data-value="{{ row.distance_to_20d_high }}">{{ row.distance_to_20d_high | pct }}</td>
+        <td data-key="pullback_to_ema20_pct" data-value="{{ row.pullback_to_ema20_pct }}">{{ row.pullback_to_ema20_pct | pct }}</td>
+        <td>{% for t in row.tags %}<span class="pill">{{ t }}</span>{% endfor %}</td>
+        <td>{% for s in row.strategy_fits %}<span class="pill">{{ s }}</span>{% endfor %}</td>
+        <td>
+          {% if row.reasons %}
+          <details>
+            <summary>{{ row.reasons|length }} reasons</summary>
+            <ul class="reason-list">
+              {% for reason in row.reasons %}<li>{{ reason }}</li>{% endfor %}
+            </ul>
+          </details>
+          {% else %}<span class="text-muted">—</span>{% endif %}
+        </td>
+        <td>
+          {% if row.news %}
+          <details>
+            <summary>{{ row.news|length }} headlines</summary>
+            {% for item in row.news %}
+            <div class="news-item">
+              <a href="{{ item.url }}" target="_blank" rel="noopener">{{ item.title }}</a>
+              <div class="news-meta">{{ item.publisher }} · {{ item.published_utc }}</div>
+            </div>
+            {% endfor %}
+          </details>
+          {% else %}<span class="text-muted">{{ row.news_summary }}</span>{% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% endif %}
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+  wireSymbolFilter("symbol-filter", "candidates-table");
+
+  document.getElementById("tag-filter").addEventListener("change", (e) => {
+    const tag = e.target.value;
+    document.querySelectorAll("#candidates-table tbody tr").forEach((row) => {
+      const tags = (row.dataset.tags || "").split(",");
+      row.style.display = !tag || tags.includes(tag) ? "" : "none";
+    });
+  });
+
+  function updateParam(key, checked) {
+    const params = new URLSearchParams(location.search);
+    params.set(key, checked ? "true" : "false");
+    return params.toString();
+  }
+
+  document.getElementById("save-scan-btn").addEventListener("click", async () => {
+    const params = new URLSearchParams(location.search);
+    const res = await fetch("/api/scan/save?" + params.toString(), { method: "POST" });
+    const data = await res.json();
+    if (data.ok) showToast("Saved as " + data.saved_as);
+  });
+</script>
+{% endblock %}

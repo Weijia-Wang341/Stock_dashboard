@@ -1,0 +1,112 @@
+{% extends "base.html" %}
+{% block title %}Market Pulse — Swing Trade Dashboard{% endblock %}
+{% block content %}
+
+<div class="topbar">
+  <div>
+    <h1>Market Pulse</h1>
+    <p class="sub">High-level read on the market, sector rotation, and today's top-ranked setups.</p>
+  </div>
+</div>
+
+<div class="card-grid">
+  {% if market_context.get('^GSPC') %}
+  <div class="metric">
+    <div class="label">S&amp;P 500</div>
+    <div class="value">{{ '%.2f'|format(market_context['^GSPC'].close) }}</div>
+    <div class="delta {{ 'up' if market_context['^GSPC'].change_pct >= 0 else 'down' }}">{{ market_context['^GSPC'].change_pct | pct }}</div>
+  </div>
+  {% endif %}
+  {% if market_context.get('ES=F') %}
+  <div class="metric">
+    <div class="label">ES Mini</div>
+    <div class="value">{{ '%.2f'|format(market_context['ES=F'].close) }}</div>
+    <div class="delta {{ 'up' if market_context['ES=F'].change_pct >= 0 else 'down' }}">{{ market_context['ES=F'].change_pct | pct }}</div>
+  </div>
+  {% endif %}
+  {% if market_context.get('BTC-USD') %}
+  <div class="metric">
+    <div class="label">BTC</div>
+    <div class="value">{{ '%.0f'|format(market_context['BTC-USD'].close) }}</div>
+    <div class="delta {{ 'up' if market_context['BTC-USD'].change_pct >= 0 else 'down' }}">{{ market_context['BTC-USD'].change_pct | pct }}</div>
+  </div>
+  {% endif %}
+</div>
+
+<div class="two-col">
+  <div class="card">
+    <h2>Sector rotation</h2>
+    <p class="caption">Approximated from sector-ETF relative strength vs SPY — a price-based proxy, not real institutional order-flow or 13F data.</p>
+    <div id="sector-chart" class="chart-wrap"></div>
+  </div>
+  <div class="card">
+    <h2>Sectors in favor</h2>
+    <p class="caption">Leading = strongest 20D relative strength vs SPY. Improving = 5D strength picking up faster than the 20D trend.</p>
+    <table>
+      <thead><tr><th>Sector</th><th>5D RS</th><th>20D RS</th><th>60D RS</th><th></th></tr></thead>
+      <tbody>
+        {% for s in sectors %}
+        <tr>
+          <td>{{ s.sector }} <span class="text-muted">({{ s.etf }})</span></td>
+          <td class="{{ 'text-green' if (s.rs_5d or 0) >= 0 else 'text-red' }}">{{ s.rs_5d | num(2) }}</td>
+          <td class="{{ 'text-green' if (s.rs_20d or 0) >= 0 else 'text-red' }}">{{ s.rs_20d | num(2) }}</td>
+          <td class="{{ 'text-green' if (s.rs_60d or 0) >= 0 else 'text-red' }}">{{ s.rs_60d | num(2) }}</td>
+          <td>{% if s.improving %}<span class="pill">↑ improving</span>{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="card">
+  <h2>Today's top-ranked setups</h2>
+  <p class="caption">A-watch / B-watch candidates from your watchlist scan, with why each one stands out and whichever sector it's mapped to.</p>
+  {% if not top_picks %}
+  <div class="empty-state">No A-watch/B-watch setups right now. Check the <a href="/">Candidates</a> page for the full scan.</div>
+  {% else %}
+  <div class="table-scroll">
+  <table>
+    <thead><tr><th>Symbol</th><th>Setup</th><th>Score</th><th>Sector</th><th>Why</th><th>News</th></tr></thead>
+    <tbody>
+      {% for row in top_picks %}
+      <tr>
+        <td><a href="/deep-dive/{{ row.symbol }}">{{ row.symbol }}</a></td>
+        <td><span class="badge {{ 'badge-a' if row.setup == 'A-watch' else 'badge-b' }}">{{ row.setup }}</span></td>
+        <td>{{ row.score }}</td>
+        <td>{{ row.sector }}</td>
+        <td>{{ row.reasons[:2] | join('; ') }}</td>
+        <td>
+          {% if row.news %}
+          {% for item in row.news[:2] %}<div class="news-item"><a href="{{ item.url }}" target="_blank" rel="noopener">{{ item.title }}</a></div>{% endfor %}
+          {% else %}<span class="text-muted">{{ row.news_summary }}</span>{% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% endif %}
+</div>
+
+<div class="card">
+  <h2>Watchlist names aligned with leading sectors</h2>
+  <p class="caption">Your watchlist symbols sitting in the top-3 sectors by 20D relative strength.</p>
+  {% if not aligned_symbols %}
+  <div class="empty-state">No watchlist symbols currently mapped to a leading sector (or fundamentals haven't loaded yet).</div>
+  {% else %}
+  <div class="chip-list">
+    {% for row in aligned_symbols %}
+    <a class="chip" href="/deep-dive/{{ row.symbol }}">{{ row.symbol }} · {{ row.sector }}</a>
+    {% endfor %}
+  </div>
+  {% endif %}
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+  renderSectorBar("sector-chart", {{ sectors | tojson }});
+</script>
+{% endblock %}

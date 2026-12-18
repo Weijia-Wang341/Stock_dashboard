@@ -1,0 +1,145 @@
+{% extends "base.html" %}
+{% block title %}Paper Trading — Swing Trade Dashboard{% endblock %}
+{% block content %}
+
+<div class="topbar">
+  <div>
+    <h1>Paper Trading</h1>
+    <p class="sub">A fake ${{ summary.state.starting_cash | num(0) }} portfolio — no real money, no real broker. Once a day, click Run to let the app buy/hold/sell using the same signals as the rest of the dashboard (setup/score for new entries, position rating for exits), executed at that day's close price. Swing trading: a rating-based sell only fires after a position has been held a few days; a hard stop-loss can fire anytime.</p>
+  </div>
+  <div class="topbar-actions">
+    <button class="btn btn-primary" id="run-btn" {% if summary.already_ran_today %}disabled{% endif %}>
+      {{ '✓ Already ran today' if summary.already_ran_today else '▶ Run today\'s check' }}
+    </button>
+    <button class="btn btn-danger" id="reset-btn">Reset portfolio</button>
+  </div>
+</div>
+
+{% if last_run_decisions %}
+<div class="card">
+  <h3>Latest run</h3>
+  <ul class="reason-list">{% for d in last_run_decisions %}<li>{{ d }}</li>{% endfor %}</ul>
+</div>
+{% endif %}
+
+<div class="card-grid">
+  <div class="metric">
+    <div class="label">Total equity</div>
+    <div class="value">{{ summary.total_equity | price }}</div>
+    <div class="delta {{ 'up' if summary.total_return_pct >= 0 else 'down' }}">{{ summary.total_return_pct | pct }} since start</div>
+  </div>
+  <div class="metric">
+    <div class="label">Cash</div>
+    <div class="value">{{ summary.cash | price }}</div>
+    <div class="delta text-muted">{{ summary.positions_value | price }} in positions</div>
+  </div>
+  <div class="metric">
+    <div class="label">vs. SPY (buy &amp; hold)</div>
+    <div class="value">{{ summary.benchmark_return_pct | pct if summary.benchmark_return_pct is not none else 'n/a' }}</div>
+    <div class="delta text-muted">same ${{ summary.state.starting_cash | num(0) }}, held in SPY since day one</div>
+  </div>
+  <div class="metric">
+    <div class="label">Open positions</div>
+    <div class="value">{{ summary.positions|length }} / 4</div>
+    <div class="delta text-muted">{{ summary.open_slots }} slot{{ 's' if summary.open_slots != 1 else '' }} open</div>
+  </div>
+</div>
+
+<div class="card">
+  <h2>Equity curve</h2>
+  <p class="caption">Portfolio value vs. the same starting cash held in SPY, day by day since the simulation started.</p>
+  <div id="paper-equity-chart" class="chart-wrap"></div>
+</div>
+
+<div class="card">
+  <h2>Open positions</h2>
+  {% if not summary.positions %}
+  <div class="empty-state">No open positions yet. Click "Run today's check" to let it evaluate the watchlist.</div>
+  {% else %}
+  <div class="table-scroll">
+  <table>
+    <thead><tr><th>Symbol</th><th>Shares</th><th>Entry date</th><th>Entry price</th><th>Current price</th><th>Unrealized</th><th>Days held</th><th>Current rating</th><th>Why bought</th></tr></thead>
+    <tbody>
+      {% for p in summary.positions %}
+      <tr>
+        <td><a href="/deep-dive/{{ p.symbol }}">{{ p.symbol }}</a></td>
+        <td>{{ p.shares | num(3) }}</td>
+        <td>{{ p.entry_date }}</td>
+        <td>{{ p.entry_price | price }}</td>
+        <td>{{ p.current_price | price }}</td>
+        <td class="{{ 'text-green' if (p.unrealized_pnl_pct or 0) >= 0 else 'text-red' }}">{{ p.unrealized_pnl_pct | pct }}</td>
+        <td>{{ p.hold_days }}</td>
+        <td>
+          {% set rec = p.current_rating %}
+          <span class="badge {{ 'badge-strong-buy' if rec == 'Strong Buy' else 'badge-buy' if 'Buy' in rec else 'badge-hold' if rec == 'Hold' else 'badge-sell' if rec == 'Sell / Trim' else 'badge-strong-sell' if rec == 'Strong Sell' else 'badge-short' if 'Short' in rec else 'badge-avoid' }}">{{ rec }}</span>
+        </td>
+        <td class="text-muted" style="white-space:normal; max-width:280px;">{{ p.entry_reason }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% endif %}
+</div>
+
+<div class="card">
+  <h2>Trade history</h2>
+  {% if not trades %}
+  <div class="empty-state">No trades yet.</div>
+  {% else %}
+  <div class="table-scroll">
+  <table>
+    <thead><tr><th>Date</th><th>Action</th><th>Symbol</th><th>Shares</th><th>Price</th><th>Value</th><th>P&amp;L</th><th>Held</th><th>Reason</th></tr></thead>
+    <tbody>
+      {% for t in trades %}
+      <tr>
+        <td>{{ t.date }}</td>
+        <td><span class="badge {{ 'badge-buy' if t.action == 'buy' else 'badge-sell' }}">{{ t.action|upper }}</span></td>
+        <td>{{ t.symbol }}</td>
+        <td>{{ t.shares | num(3) }}</td>
+        <td>{{ t.price | price }}</td>
+        <td>{{ t.value | price }}</td>
+        <td class="{{ 'text-green' if (t.pnl_pct or 0) >= 0 else 'text-red' if t.pnl_pct is not none else '' }}">{{ t.pnl_pct | pct if t.pnl_pct is not none else '—' }}</td>
+        <td>{{ t.hold_days if t.hold_days is not none else '—' }}</td>
+        <td class="text-muted" style="white-space:normal; max-width:320px;">{{ t.reason }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% endif %}
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+  renderEquityVsBenchmark("paper-equity-chart", {{ equity_curve | tojson }});
+
+  document.getElementById("run-btn").addEventListener("click", async (e) => {
+    const btn = e.currentTarget;
+    if (btn.disabled) return;
+    btn.disabled = true;
+    btn.textContent = "Running…";
+    try {
+      const res = await fetch("/api/paper-trading/run", { method: "POST" });
+      const data = await res.json();
+      if (data.ran) {
+        showToast(`Done — ${data.decisions.length} action(s) today`);
+      } else {
+        showToast(data.reason || "Already ran today");
+      }
+      setTimeout(() => location.reload(), 400);
+    } catch (err) {
+      showToast("Network error", true);
+      btn.disabled = false;
+    }
+  });
+
+  document.getElementById("reset-btn").addEventListener("click", async () => {
+    if (!confirm("Reset the paper portfolio back to $" + {{ summary.state.starting_cash | int }} + "? Trade history is archived, not deleted.")) return;
+    await fetch("/api/paper-trading/reset", { method: "POST" });
+    location.reload();
+  });
+</script>
+{% endblock %}
